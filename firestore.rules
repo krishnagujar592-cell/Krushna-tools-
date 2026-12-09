@@ -1,0 +1,100 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- SCHEMA VALIDATION BLUEPRINTS ---
+    function isValidCustomerProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidCustomerPdf(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+             data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 100 &&
+             data.toolName is string && data.toolName.size() >= 1 && data.toolName.size() <= 120 &&
+             data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 50000000 &&
+             data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 10000 &&
+             data.summary is string && data.summary.size() <= 2000 &&
+             (!('contentBase64' in data) || data.contentBase64 == null || (data.contentBase64 is string && data.contentBase64.size() <= 750000)) &&
+             data.cloudBackedUp is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- CUSTOMER PROFILE COLLECTION (STRICT PII ISOLATION) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt']) &&
+                       isValidCustomerProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidCustomerProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // --- PER-CUSTOMER SAVED PDFs SUBCOLLECTION ---
+      match /pdfs/{pdfId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(pdfId);
+        allow list: if isOwner(userId) && isValidId(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(pdfId) &&
+                         incoming().keys().hasAll(['userId', 'fileName', 'mimeType', 'toolName', 'sizeBytes', 'pageCount', 'summary', 'cloudBackedUp', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'fileName', 'mimeType', 'toolName', 'sizeBytes', 'pageCount', 'summary', 'contentBase64', 'cloudBackedUp', 'createdAt', 'updatedAt']) &&
+                         isValidCustomerPdf(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(pdfId) &&
+                         isValidCustomerPdf(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['fileName', 'summary', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(pdfId);
+      }
+    }
+  }
+}

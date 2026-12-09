@@ -1,0 +1,103 @@
+{
+  "entities": {
+    "CustomerProfile": {
+      "title": "CustomerProfile",
+      "description": "Authenticated customer account metadata isolated per Google Sign-In UID.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer (immutable)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Customer display name shown in account header."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Optional customer email from Google Sign-In."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional customer Google profile avatar URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Account creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last sign-in or profile update timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "CustomerPdfDoc": {
+      "title": "CustomerPdfDoc",
+      "description": "Private PDF document saved exclusively inside the signed-in customer's vault.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching parent users/{userId} path."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "PDF file name displayed in the customer's vault."
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type such as application/pdf, image/png, or application/zip."
+        },
+        "toolName": {
+          "type": "string",
+          "description": "Name of the studio tool or AI scanner that created or imported this file."
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "description": "File size in bytes."
+        },
+        "pageCount": {
+          "type": "integer",
+          "description": "Total page count for PDF documents."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Short description or AI summary of the saved PDF."
+        },
+        "contentBase64": {
+          "type": "string",
+          "description": "Optional base64-encoded PDF bytes for cross-device cloud restore (up to 750 KB encoded)."
+        },
+        "cloudBackedUp": {
+          "type": "boolean",
+          "description": "True when full PDF binary bytes are stored in contentBase64 for cross-device restore."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "fileName", "mimeType", "toolName", "sizeBytes", "pageCount", "summary", "cloudBackedUp", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/CustomerProfile" },
+      "description": "Private customer profile document readable and writable only by its authenticated owner."
+    },
+    "/users/{userId}/pdfs/{pdfId}": {
+      "schema": { "$ref": "#/entities/CustomerPdfDoc" },
+      "description": "Customer-isolated subcollection storing every PDF created, scanned, or uploaded by that customer."
+    }
+  }
+}

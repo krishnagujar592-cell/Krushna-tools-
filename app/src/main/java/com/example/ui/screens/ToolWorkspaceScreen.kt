@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DocumentScanner
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.PictureAsPdf
@@ -81,7 +82,9 @@ import com.example.R
 import com.example.engine.PdfGraphicsHelpers
 import com.example.model.ToolExecutionResult
 import com.example.model.ToolInputKind
+import com.example.ui.components.LuxuryGlassCard
 import com.example.ui.components.categoryIcon
+import com.example.ui.theme.LocalStudioStrings
 import com.example.ui.theme.MonoFontFamily
 import com.example.viewmodel.ActiveToolWorkspace
 import com.example.viewmodel.ToolRunState
@@ -104,11 +107,13 @@ fun ToolWorkspaceScreen(
     onParam1Change: (String) -> Unit,
     onParam2Change: (String) -> Unit,
     onRunTool: () -> Unit,
-    onPreviewPdf: (File) -> Unit
+    onPreviewPdf: (File) -> Unit,
+    onScanWithAi: (File) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val strings = LocalStudioStrings.current
     val tool = workspace.tool
     val accent = Color(tool.category.accentHex)
 
@@ -194,10 +199,11 @@ fun ToolWorkspaceScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = Color.Transparent
                 )
             )
         },
+        containerColor = Color.Transparent,
         snackbarHost = { SnackbarHost(snackbarHostState) }
     ) { innerPadding ->
         Box(
@@ -258,10 +264,9 @@ fun ToolWorkspaceScreen(
                 when (tool.inputKind) {
                     ToolInputKind.SINGLE_PDF, ToolInputKind.MULTI_PDF, ToolInputKind.DUAL_PDF -> {
                         val isMulti = tool.inputKind != ToolInputKind.SINGLE_PDF
-                        Card(
-                            shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        LuxuryGlassCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            cornerRadius = 20.dp
                         ) {
                             Column(
                                 modifier = Modifier.padding(16.dp),
@@ -319,10 +324,8 @@ fun ToolWorkspaceScreen(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                                             ) {
-                                                Icon(
-                                                    Icons.Filled.PictureAsPdf,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.primary
+                                                com.example.ui.components.CustomPdfLogoIcon(
+                                                    modifier = Modifier.size(22.dp)
                                                 )
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Text(
@@ -449,7 +452,7 @@ fun ToolWorkspaceScreen(
                     Icon(Icons.Filled.PlayArrow, contentDescription = null)
                     Spacer(modifier = Modifier.size(8.dp))
                     Text(
-                        text = if (isRunning) stringResource(R.string.action_processing) else "Run ${tool.name}",
+                        text = if (isRunning) stringResource(R.string.action_processing) else "${strings.runToolPrefix} ${tool.name}",
                         style = MaterialTheme.typography.titleMedium,
                         color = Color.White
                     )
@@ -490,6 +493,7 @@ fun ToolWorkspaceScreen(
                         ResultShowcaseCard(
                             result = state.result,
                             onPreviewPdf = { onPreviewPdf(state.result.outputFile) },
+                            onScanWithAi = { onScanWithAi(state.result.outputFile) },
                             onSave = {
                                 pendingSaveResult = state.result
                                 saveLauncher.launch(state.result.outputFile.name)
@@ -511,9 +515,11 @@ fun ToolWorkspaceScreen(
 private fun ResultShowcaseCard(
     result: ToolExecutionResult,
     onPreviewPdf: () -> Unit,
+    onScanWithAi: () -> Unit,
     onSave: () -> Unit,
     onShare: () -> Unit
 ) {
+    val strings = LocalStudioStrings.current
     var previewBmp by remember(result.outputFile.absolutePath) { mutableStateOf<Bitmap?>(null) }
 
     LaunchedEffect(result.outputFile.absolutePath) {
@@ -622,7 +628,7 @@ private fun ResultShowcaseCard(
                     ) {
                         Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Preview")
+                        Text(strings.previewLabel)
                     }
                 }
                 FilledTonalButton(
@@ -633,7 +639,7 @@ private fun ResultShowcaseCard(
                 ) {
                     Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("Save")
+                    Text(strings.saveLabel)
                 }
                 OutlinedButton(
                     onClick = onShare,
@@ -643,7 +649,24 @@ private fun ResultShowcaseCard(
                 ) {
                     Icon(Icons.Filled.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.size(6.dp))
-                    Text("Share")
+                    Text(strings.shareLabel)
+                }
+            }
+
+            if (result.mimeType == "application/pdf") {
+                FilledTonalButton(
+                    onClick = onScanWithAi,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("result_ai_scan_btn"),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = Color(0xFF0E6B74).copy(alpha = 0.16f),
+                        contentColor = Color(0xFF0E6B74)
+                    )
+                ) {
+                    Icon(Icons.Filled.DocumentScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(strings.aiAnalyzeBtn, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

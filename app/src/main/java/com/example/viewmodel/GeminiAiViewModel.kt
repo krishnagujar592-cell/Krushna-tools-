@@ -24,8 +24,8 @@ import java.io.File
 private const val TAG = "GeminiAiViewModel"
 
 enum class AiStudioMode(val label: String) {
-    ANALYZE("Analyze"),
-    CHAT("Ask PDF"),
+    ANALYZE("AI Scan"),
+    CHAT("Ask Assistant"),
     WRITER("Draft PDF"),
     TRANSLATE("Translate")
 }
@@ -55,6 +55,9 @@ class GeminiAiViewModel(application: Application) : AndroidViewModel(application
     private val _selectedPdf = MutableStateFlow<AttachedInputFile?>(null)
     val selectedPdf: StateFlow<AttachedInputFile?> = _selectedPdf.asStateFlow()
 
+    private val _scanOutputLanguage = MutableStateFlow("English")
+    val scanOutputLanguage: StateFlow<String> = _scanOutputLanguage.asStateFlow()
+
     private val _analysisState = MutableStateFlow<AnalysisUiState>(AnalysisUiState.Idle)
     val analysisState: StateFlow<AnalysisUiState> = _analysisState.asStateFlow()
 
@@ -78,6 +81,10 @@ class GeminiAiViewModel(application: Application) : AndroidViewModel(application
         _exportedPdf.value = null
     }
 
+    fun setScanOutputLanguage(language: String) {
+        _scanOutputLanguage.value = language
+    }
+
     fun attachPdfUri(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
@@ -90,6 +97,28 @@ class GeminiAiViewModel(application: Application) : AndroidViewModel(application
                 _selectedPdf.value = attached
                 _analysisState.value = AnalysisUiState.Idle
                 _translateState.value = StreamUiState.Idle
+                _exportedPdf.value = null
+            }
+        }
+    }
+
+    /**
+     * Loads any existing PDF from Output Vault or Tool Workspace directly into AI PDF Scanner and auto-runs scan.
+     */
+    fun openPdfInAiScanner(file: File, autoScan: Boolean = true) {
+        if (!file.exists()) return
+        _mode.value = AiStudioMode.ANALYZE
+        _exportedPdf.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            val pages = PdfGraphicsHelpers.getPdfPageCount(file)
+            _selectedPdf.value = AttachedInputFile(
+                displayName = file.name,
+                localFile = file,
+                pageCount = pages,
+                sizeBytes = file.length()
+            )
+            if (autoScan) {
+                runStructuredAnalysis()
             }
         }
     }
@@ -106,6 +135,7 @@ class GeminiAiViewModel(application: Application) : AndroidViewModel(application
             )
             _analysisState.value = AnalysisUiState.Idle
             _translateState.value = StreamUiState.Idle
+            _exportedPdf.value = null
         }
     }
 
@@ -126,20 +156,61 @@ class GeminiAiViewModel(application: Application) : AndroidViewModel(application
     fun runStructuredAnalysis() {
         viewModelScope.launch {
             _analysisState.value = AnalysisUiState.Loading
+            _exportedPdf.value = null
             try {
                 val pdfFile = ensurePdfFile()
-                val result = repository.analyzePdfStructured(pdfFile)
+                val result = repository.analyzePdfStructured(pdfFile, _scanOutputLanguage.value)
                 _analysisState.value = AnalysisUiState.Success(result)
             } catch (e: TimeoutCancellationException) {
-                Log.e(TAG, "Structured PDF analysis timed out", e)
-                _analysisState.value = AnalysisUiState.Error("Analysis timed out. Please try again.")
+                Log.e(TAG, "AI PDF scan timed out", e)
+                _analysisState.value = AnalysisUiState.Error("PDF scan timed out. Please try again.")
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Structured PDF analysis failed", e)
-                _analysisState.value = AnalysisUiState.Error(e.localizedMessage ?: "PDF analysis failed.")
+                Log.e(TAG, "AI PDF scan failed", e)
+                _analysisState.value = AnalysisUiState.Error(e.localizedMessage ?: "AI PDF scan failed.")
             }
         }
+    }
+
+    fun exportScanReportToPdf(analysis: PdfAiAnalysis, onExported: (File) -> Unit) {
+        val body = buildString {
+            appendLine("# ${analysis.documentTitle}")
+            appendLine("Type: ${analysis.documentType} | Language: ${analysis.languageDetected} | Pages Scanned: ${analysis.pagesScanned}")
+            appendLine()
+            appendLine("# Executive Summary")
+            appendLine(analysis.executiveSummary)
+            if (analysis.extractedFields.isNotEmpty()) {
+                appendLine()
+                appendLine("# Extracted Key Details")
+                analysis.extractedFields.forEach { f ->
+                    appendLine("- ${f.label}: ${f.value}")
+                }
+            }
+            if (analysis.pageByPageBreakdown.isNotEmpty()) {
+                appendLine()
+                appendLine("# Page-by-Page Breakdown")
+                analysis.pageByPageBreakdown.forEach { p ->
+                    appendLine("Page ${p.pageNumber} - ${p.heading}: ${p.details}")
+                }
+            }
+            if (analysis.keyPoints.isNotEmpty()) {
+                appendLine()
+                appendLine("# Key Takeaways")
+                analysis.keyPoints.forEach { appendLine("- $it") }
+            }
+            if (analysis.warningsOrDeadlines.isNotEmpty()) {
+                appendLine()
+                appendLine("# Alerts & Deadlines")
+                analysis.warningsOrDeadlines.forEach { appendLine("- $it") }
+            }
+            if (analysis.actionItems.isNotEmpty()) {
+                appendLine()
+                appendLine("# Suggested Next Steps")
+                analysis.actionItems.forEach { appendLine("- $it") }
+            }
+        }
+        exportTextToPdf("AI Scan Report - ${analysis.documentTitle}", body, onExported)
     }
 
     fun sendChatMessage(question: String) {

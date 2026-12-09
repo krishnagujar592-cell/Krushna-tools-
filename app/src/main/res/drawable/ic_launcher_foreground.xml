@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/app_icon_krushna_pdf_1796792791330"
+        android:drawable="@drawable/ic_launcher_pdf_logo"
         android:gravity="center" />
 </layer-list>

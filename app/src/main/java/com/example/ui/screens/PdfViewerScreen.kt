@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.NavigateBefore
 import androidx.compose.material.icons.automirrored.filled.NavigateNext
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
@@ -65,7 +66,8 @@ import java.io.File
 @Composable
 fun PdfViewerScreen(
     pdfFile: File,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onEditPdf: ((File) -> Unit)? = null
 ) {
     val context = LocalContext.current
     var pageCount by remember(pdfFile) { mutableIntStateOf(1) }
@@ -107,18 +109,27 @@ fun PdfViewerScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    Column {
-                        Text(
-                            text = pdfFile.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        com.example.ui.components.CustomPdfLogoIcon(
+                            contentDescription = "PDF Document",
+                            modifier = Modifier.size(22.dp)
                         )
-                        Text(
-                            text = "Page ${currentPage + 1} of $pageCount • ${PdfGraphicsHelpers.formatBytes(pdfFile.length())}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column {
+                            Text(
+                                text = pdfFile.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Page ${currentPage + 1} of $pageCount • ${PdfGraphicsHelpers.formatBytes(pdfFile.length())}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 navigationIcon = {
@@ -133,6 +144,14 @@ fun PdfViewerScreen(
                     }
                 },
                 actions = {
+                    if (onEditPdf != null) {
+                        IconButton(
+                            onClick = { onEditPdf(pdfFile) },
+                            modifier = Modifier.testTag("viewer_edit_pdf_button")
+                        ) {
+                            Icon(Icons.Filled.EditNote, contentDescription = "Edit PDF text")
+                        }
+                    }
                     IconButton(onClick = { saveLauncher.launch(pdfFile.name) }) {
                         Icon(Icons.Filled.Download, contentDescription = stringResource(R.string.action_save_device))
                     }
@@ -221,7 +240,7 @@ fun PdfViewerScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(Color(0xFF202127)),
+                .background(Color(0xFF1B1817)),
             contentAlignment = Alignment.Center
         ) {
             if (isLoading) {

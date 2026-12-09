@@ -50,11 +50,27 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "deadline exceeded",
 )
 
+data class ExtractedField(
+    val label: String,
+    val value: String
+)
+
+data class PageBreakdownItem(
+    val pageNumber: Int,
+    val heading: String,
+    val details: String
+)
+
 data class PdfAiAnalysis(
     val documentTitle: String,
     val documentType: String,
+    val languageDetected: String,
+    val pagesScanned: Int,
     val executiveSummary: String,
+    val extractedFields: List<ExtractedField>,
+    val pageByPageBreakdown: List<PageBreakdownItem>,
     val keyPoints: List<String>,
+    val warningsOrDeadlines: List<String>,
     val actionItems: List<String>,
     val recommendedToolKeywords: List<String>
 )
@@ -68,31 +84,55 @@ class GeminiPdfRepository {
 
     private val assistantSystemInstruction: Content = content {
         text(
-            "You are the intelligent document assistant inside PDF Krushna Tools, an Android app with 200 PDF tools. " +
-                "Respond clearly, accurately, and concisely. Match the user's language (English, Marathi, Hindi, etc.) when requested. " +
-                "When analyzing PDF page images, cite concrete details visible on the pages."
+            "You are the intelligent AI PDF Scanner & Assistant inside PDF Krushna Tools, an Android app with 200 PDF tools. " +
+                "Inspect every detail visible on PDF pages thoroughly: names, dates, numbers, amounts, headings, tables, clauses, and visual charts. " +
+                "Respond clearly, accurately, and thoroughly in the user's requested language (English, Marathi, or Hindi)."
         )
     }
 
-    private val pdfAnalysisSchema: Schema = Schema.obj(
+    private val pdfDeepScanSchema: Schema = Schema.obj(
         properties = mapOf(
-            "documentTitle" to Schema.string(description = "Inferred title of the PDF document"),
-            "documentType" to Schema.string(description = "Category such as Report, Invoice, Contract, Resume, Study Notes, or Form"),
-            "executiveSummary" to Schema.string(description = "Concise 2-3 sentence summary of the document"),
+            "documentTitle" to Schema.string(description = "Exact or inferred title of the PDF document"),
+            "documentType" to Schema.string(description = "Document category such as Invoice, Report, Contract, Resume, Certificate, Notes, Form, or Letter"),
+            "languageDetected" to Schema.string(description = "Primary language(s) found inside the PDF"),
+            "executiveSummary" to Schema.string(description = "Thorough 3-4 sentence explanation of what this PDF is about"),
+            "extractedFields" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "label" to Schema.string(description = "Field name such as Date, Author, Total Amount, Reference ID, Email, Organization, or Subject"),
+                        "value" to Schema.string(description = "Exact extracted value from the PDF")
+                    )
+                ),
+                description = "All important key-value entities, names, dates, amounts, IDs, links, and contact details extracted from the PDF"
+            ),
+            "pageByPageBreakdown" to Schema.array(
+                items = Schema.obj(
+                    properties = mapOf(
+                        "pageNumber" to Schema.integer(description = "1-based page number"),
+                        "heading" to Schema.string(description = "Main topic or section title of this page"),
+                        "details" to Schema.string(description = "Detailed explanation of text, data, tables, or visuals shown on this page")
+                    )
+                ),
+                description = "Breakdown explaining what is on every scanned page"
+            ),
             "keyPoints" to Schema.array(
                 items = Schema.string(),
-                description = "3 to 5 crisp bullet takeaways from the document"
+                description = "4 to 6 key facts and takeaways from the PDF"
+            ),
+            "warningsOrDeadlines" to Schema.array(
+                items = Schema.string(),
+                description = "Important dates, deadlines, clauses, missing fields, or alerts the user should notice"
             ),
             "actionItems" to Schema.array(
                 items = Schema.string(),
-                description = "Recommended follow-ups or next steps based on the content"
+                description = "Recommended next steps based on the PDF"
             ),
             "recommendedToolKeywords" to Schema.array(
                 items = Schema.string(),
                 description = "2 to 4 short keywords matching useful PDF tools such as compress, watermark, dark mode, merge, split, rotate, a4, or signature"
             )
         ),
-        optionalProperties = listOf("actionItems")
+        optionalProperties = listOf("warningsOrDeadlines", "actionItems")
     )
 
     private fun createGeneralModel(modelName: String, level: ThinkingLevel): GenerativeModel =
@@ -106,13 +146,13 @@ class GeminiPdfRepository {
             }
         )
 
-    private fun createAnalysisModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+    private fun createDeepScanModel(modelName: String, level: ThinkingLevel): GenerativeModel =
         Firebase.ai.generativeModel(
             modelName = modelName,
             generationConfig = generationConfig {
                 responseMimeType = "application/json"
-                responseSchema = pdfAnalysisSchema
-                maxOutputTokens = 4096
+                responseSchema = pdfDeepScanSchema
+                maxOutputTokens = 8192
                 thinkingConfig = thinkingConfig {
                     thinkingLevel = level
                 }
@@ -128,12 +168,12 @@ class GeminiPdfRepository {
         createGeneralModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL)
     }
 
-    private val primaryAnalysisModel by lazy {
-        createAnalysisModel(PRIMARY_MODEL, ThinkingLevel.LOW)
+    private val primaryScanModel by lazy {
+        createDeepScanModel(PRIMARY_MODEL, ThinkingLevel.LOW)
     }
 
-    private val fallbackAnalysisModel by lazy {
-        createAnalysisModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL)
+    private val fallbackScanModel by lazy {
+        createDeepScanModel(FALLBACK_MODEL, ThinkingLevel.MINIMAL)
     }
 
     private fun isTransientAiFailure(e: Exception): Boolean {
@@ -172,20 +212,25 @@ class GeminiPdfRepository {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
-    suspend fun analyzePdfStructured(pdfFile: File): PdfAiAnalysis {
-        val bitmaps = renderCompactPagesForAi(pdfFile, maxPages = 4)
+    suspend fun analyzePdfStructured(pdfFile: File, outputLanguage: String = "English"): PdfAiAnalysis {
+        val bitmaps = renderCompactPagesForAi(pdfFile, maxPages = 6)
+        val scannedCount = bitmaps.size
         try {
             val prompt = content {
                 bitmaps.forEach { image(it) }
                 text(
-                    "Analyze the attached PDF page images carefully and return structured JSON describing " +
-                        "the document title, type, executive summary, key takeaways, action items, and recommended PDF tools."
+                    "Perform a complete AI PDF scan of all $scannedCount attached page image(s). " +
+                        "Extract EVERY important detail: document title, type, detected language, full summary, all key-value fields " +
+                        "(names, dates, totals, IDs, emails, websites, headings, metrics), a page-by-page breakdown of every page, " +
+                        "key takeaways, any warnings/deadlines, action items, and recommended PDF tools. " +
+                        "Write all human-readable descriptions, summary, headings, details, key points, warnings, and action items in $outputLanguage " +
+                        "(keep recommendedToolKeywords in short English keywords so tool matching works)."
                 )
             }
 
             val jsonString = runWithFallback(
-                primary = primaryAnalysisModel,
-                fallback = fallbackAnalysisModel
+                primary = primaryScanModel,
+                fallback = fallbackScanModel
             ) { model ->
                 val buffer = StringBuilder()
                 model.generateContentStream(prompt).collect { chunk ->
@@ -198,31 +243,45 @@ class GeminiPdfRepository {
             }
 
             if (jsonString.isBlank()) {
-                throw IllegalStateException("Gemini returned an empty analysis response.")
+                throw IllegalStateException("Gemini returned an empty scan response.")
             }
 
             val json = JSONObject(jsonString)
-            val keyPointsArr = json.optJSONArray("keyPoints")
-            val keyPoints = buildList {
-                if (keyPointsArr != null) {
-                    for (i in 0 until keyPointsArr.length()) {
-                        add(keyPointsArr.getString(i))
+
+            val extractedFields = buildList {
+                val arr = json.optJSONArray("extractedFields")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        val lbl = obj.optString("label").trim()
+                        val v = obj.optString("value").trim()
+                        if (lbl.isNotEmpty() && v.isNotEmpty()) add(ExtractedField(lbl, v))
                     }
                 }
             }
-            val actionsArr = json.optJSONArray("actionItems")
-            val actionItems = buildList {
-                if (actionsArr != null) {
-                    for (i in 0 until actionsArr.length()) {
-                        add(actionsArr.getString(i))
+
+            val pageBreakdown = buildList {
+                val arr = json.optJSONArray("pageByPageBreakdown")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val obj = arr.optJSONObject(i) ?: continue
+                        add(
+                            PageBreakdownItem(
+                                pageNumber = obj.optInt("pageNumber", i + 1),
+                                heading = obj.optString("heading", "Page ${i + 1}"),
+                                details = obj.optString("details", "")
+                            )
+                        )
                     }
                 }
             }
-            val toolsArr = json.optJSONArray("recommendedToolKeywords")
-            val tools = buildList {
-                if (toolsArr != null) {
-                    for (i in 0 until toolsArr.length()) {
-                        add(toolsArr.getString(i))
+
+            fun readStringList(key: String): List<String> = buildList {
+                val arr = json.optJSONArray(key)
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val s = arr.optString(i).trim()
+                        if (s.isNotEmpty()) add(s)
                     }
                 }
             }
@@ -230,10 +289,15 @@ class GeminiPdfRepository {
             return PdfAiAnalysis(
                 documentTitle = json.optString("documentTitle", pdfFile.nameWithoutExtension),
                 documentType = json.optString("documentType", "PDF Document"),
+                languageDetected = json.optString("languageDetected", "English"),
+                pagesScanned = scannedCount,
                 executiveSummary = json.optString("executiveSummary", ""),
-                keyPoints = keyPoints,
-                actionItems = actionItems,
-                recommendedToolKeywords = tools
+                extractedFields = extractedFields,
+                pageByPageBreakdown = pageBreakdown,
+                keyPoints = readStringList("keyPoints"),
+                warningsOrDeadlines = readStringList("warningsOrDeadlines"),
+                actionItems = readStringList("actionItems"),
+                recommendedToolKeywords = readStringList("recommendedToolKeywords")
             )
         } finally {
             bitmaps.forEach { it.recycle() }
@@ -247,7 +311,7 @@ class GeminiPdfRepository {
         onPartialText: (String) -> Unit
     ): String {
         val bitmaps = if (pdfFile != null && pdfFile.exists()) {
-            renderCompactPagesForAi(pdfFile, maxPages = 3)
+            renderCompactPagesForAi(pdfFile, maxPages = 4)
         } else emptyList()
 
         try {
@@ -337,6 +401,42 @@ class GeminiPdfRepository {
         }
     }
 
+    suspend fun streamYouTubeStudyNotes(
+        videoTitle: String,
+        channelName: String,
+        videoUrl: String,
+        outputLanguage: String,
+        onPartialText: (String) -> Unit
+    ): String {
+        val prompt = """
+            Create clean, structured, print-ready study notes and an executive guide in $outputLanguage for this YouTube video:
+            Title: $videoTitle
+            Channel: $channelName
+            Link: $videoUrl
+
+            Format clearly using # headings and bullet points (no markdown tables):
+            # Overview
+            # Key Concepts & Takeaways
+            # Step-by-Step Study / Action Checklist
+            # Important Terms to Remember
+        """.trimIndent()
+
+        return runWithFallback(
+            primary = primaryGeneralModel,
+            fallback = fallbackGeneralModel
+        ) { model ->
+            val accumulated = StringBuilder()
+            model.generateContentStream(prompt).collect { chunk ->
+                val delta = chunk.text
+                if (!delta.isNullOrEmpty()) {
+                    accumulated.append(delta)
+                    onPartialText(accumulated.toString())
+                }
+            }
+            accumulated.toString()
+        }
+    }
+
     private suspend fun renderCompactPagesForAi(file: File, maxPages: Int): List<Bitmap> =
         withContext(Dispatchers.IO) {
             val result = mutableListOf<Bitmap>()
@@ -345,9 +445,9 @@ class GeminiPdfRepository {
                     val count = min(renderer.pageCount, maxPages)
                     for (i in 0 until count) {
                         renderer.openPage(i).use { page ->
-                            val targetMax = 960f
+                            val targetMax = 920f
                             val scale = min(targetMax / max(1, page.width), targetMax / max(1, page.height))
-                                .coerceIn(0.5f, 1.5f)
+                                .coerceIn(0.5f, 1.4f)
                             val w = max(1, (page.width * scale).toInt())
                             val h = max(1, (page.height * scale).toInt())
                             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

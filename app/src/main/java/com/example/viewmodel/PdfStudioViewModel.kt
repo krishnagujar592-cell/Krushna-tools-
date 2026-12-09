@@ -9,7 +9,13 @@ import com.example.data.PreferencesRepository
 import com.example.data.ToolCatalog
 import com.example.engine.PdfGraphicsHelpers
 import com.example.engine.PdfToolEngine
+import com.example.model.AppLanguage
+import com.example.model.AppearanceConfig
+import com.example.model.CornerStyle
+import com.example.model.GlassStyle
 import com.example.model.PdfTool
+import com.example.model.StudioThemePreset
+import com.example.model.TextSizeScale
 import com.example.model.ThemeMode
 import com.example.model.ToolCategory
 import com.example.model.ToolExecutionResult
@@ -77,6 +83,18 @@ class PdfStudioViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM
     )
 
+    val themePreset: StateFlow<StudioThemePreset> = prefs.themePreset.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), StudioThemePreset.MOCHA_SLATE_LIQUID
+    )
+
+    val appearanceConfig: StateFlow<AppearanceConfig> = prefs.appearanceConfig.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), AppearanceConfig()
+    )
+
+    val appLanguage: StateFlow<AppLanguage> = prefs.appLanguage.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), AppLanguage.ENGLISH
+    )
+
     val filteredTools: StateFlow<List<PdfTool>> = combine(
         _searchQuery,
         _selectedCategory
@@ -102,6 +120,42 @@ class PdfStudioViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun cycleTheme() {
         viewModelScope.launch { prefs.cycleThemeMode() }
+    }
+
+    fun selectThemePreset(preset: StudioThemePreset) {
+        viewModelScope.launch { prefs.setThemePreset(preset) }
+    }
+
+    fun setGlassStyle(style: GlassStyle) {
+        viewModelScope.launch { prefs.setGlassStyle(style) }
+    }
+
+    fun setCornerStyle(style: CornerStyle) {
+        viewModelScope.launch { prefs.setCornerStyle(style) }
+    }
+
+    fun setTextSizeScale(scale: TextSizeScale) {
+        viewModelScope.launch { prefs.setTextSizeScale(scale) }
+    }
+
+    fun setShowDynamicIsland(enabled: Boolean) {
+        viewModelScope.launch { prefs.setShowDynamicIsland(enabled) }
+    }
+
+    fun setAmbientAuraEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setAmbientAuraEnabled(enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        viewModelScope.launch { prefs.setHapticsEnabled(enabled) }
+    }
+
+    fun resetAppearance() {
+        viewModelScope.launch { prefs.resetAppearanceDefaults() }
+    }
+
+    fun toggleLanguage() {
+        viewModelScope.launch { prefs.toggleLanguage() }
     }
 
     fun refreshWorkspaceFiles() {
@@ -182,7 +236,7 @@ class PdfStudioViewModel(application: Application) : AndroidViewModel(applicatio
         _activeWorkspace.value = current.copy(imageUris = uris, runState = ToolRunState.Idle)
     }
 
-    fun runActiveTool() {
+    fun runActiveTool(onToolSuccess: ((ToolExecutionResult, String) -> Unit)? = null) {
         val ws = _activeWorkspace.value ?: return
         val needsPdf = ws.tool.inputKind in setOf(ToolInputKind.SINGLE_PDF, ToolInputKind.MULTI_PDF, ToolInputKind.DUAL_PDF)
 
@@ -226,6 +280,7 @@ class PdfStudioViewModel(application: Application) : AndroidViewModel(applicatio
                 _activeWorkspace.value = _activeWorkspace.value?.copy(
                     runState = ToolRunState.Success(execResult)
                 )
+                onToolSuccess?.invoke(execResult, ws.tool.name)
             }.onFailure { err ->
                 _activeWorkspace.value = _activeWorkspace.value?.copy(
                     runState = ToolRunState.Error(err.localizedMessage ?: "Failed to process document")

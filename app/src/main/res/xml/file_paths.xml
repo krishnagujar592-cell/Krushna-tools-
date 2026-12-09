@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <files-path name="krushna_pdfs" path="krushna_outputs/" />
+    <files-path name="krushna_media" path="krushna_media/" />
+    <files-path name="customer_vault" path="customer_vault/" />
+    <files-path name="media_editor_exports" path="media_editor_exports/" />
+    <files-path name="phone_transfers" path="phone_transfers/" />
     <cache-path name="krushna_cache" path="." />
 </paths>
