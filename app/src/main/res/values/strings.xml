@@ -1,0 +1,35 @@
+<resources>
+    <string name="app_name">PDF Krushna Tools</string>
+    <string name="studio_tagline">200 Precision PDF &amp; Document Tools</string>
+    <string name="studio_hero_subtitle">Merge, split, convert, compress, stamp, design &amp; inspect right on your device.</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_categories">Categories</string>
+    <string name="nav_favorites">Favorites</string>
+    <string name="nav_files">Files</string>
+    <string name="search_tools_placeholder">Search 200 PDF tools…</string>
+    <string name="all_tools_label">All 200 Tools</string>
+    <string name="featured_tools_label">Popular Quick Tools</string>
+    <string name="recently_used_label">Recently Used</string>
+    <string name="categories_header">10 Tool Suites</string>
+    <string name="favorites_empty_title">No Pinned Tools Yet</string>
+    <string name="favorites_empty_desc">Tap the star icon on any of the 200 tools to keep your daily PDF workflow one tap away.</string>
+    <string name="files_empty_title">Your Output Vault is Empty</string>
+    <string name="files_empty_desc">Run any PDF tool and your generated PDFs, image packs, and audit reports will appear here.</string>
+    <string name="action_pick_pdf">Select PDF</string>
+    <string name="action_pick_pdfs">Select PDFs</string>
+    <string name="action_pick_images">Select Photos</string>
+    <string name="action_use_demo_pdf">Use Sample PDF</string>
+    <string name="action_run_tool">Run Tool</string>
+    <string name="action_processing">Processing Document…</string>
+    <string name="action_preview_pdf">Preview PDF</string>
+    <string name="action_save_device">Save Copy</string>
+    <string name="action_share">Share</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_back">Back</string>
+    <string name="action_clear_search">Clear search</string>
+    <string name="action_toggle_theme">Toggle color theme</string>
+    <string name="action_toggle_favorite">Toggle favorite</string>
+    <string name="result_ready_title">Document Ready</string>
+    <string name="pdf_viewer_title">PDF Preview</string>
+    <string name="saved_success_msg">Saved to selected location</string>
+</resources>

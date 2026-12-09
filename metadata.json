@@ -1,0 +1,6 @@
+{
+  "name": "PDF Krushna Tools",
+  "description": "All-in-one offline PDF studio featuring 200 working tools to merge, split, convert, compress, watermark, style, inspect, and generate PDFs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
