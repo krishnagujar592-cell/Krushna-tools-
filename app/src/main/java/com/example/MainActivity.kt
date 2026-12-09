@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.HomeRepairService
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.HomeRepairService
@@ -28,6 +30,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,17 +45,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.ai.configureAppCheck
 import com.example.ui.screens.CategoriesScreen
 import com.example.ui.screens.FavoritesScreen
 import com.example.ui.screens.FilesVaultScreen
+import com.example.ui.screens.GeminiAiStudioScreen
 import com.example.ui.screens.PdfViewerScreen
 import com.example.ui.screens.StudioHomeScreen
 import com.example.ui.screens.ToolWorkspaceScreen
 import com.example.ui.theme.PdfKrushnaTheme
+import com.example.viewmodel.GeminiAiViewModel
 import com.example.viewmodel.PdfStudioViewModel
 import java.io.File
 
 private const val ROUTE_STUDIO = "studio"
+private const val ROUTE_AI_STUDIO = "ai_studio"
 private const val ROUTE_CATEGORIES = "categories"
 private const val ROUTE_FAVORITES = "favorites"
 private const val ROUTE_FILES = "files"
@@ -69,6 +76,7 @@ private data class TopNavItem(
 
 private val TopDestinations = listOf(
     TopNavItem(ROUTE_STUDIO, R.string.nav_studio, Icons.Filled.HomeRepairService, Icons.Outlined.HomeRepairService, "nav_studio"),
+    TopNavItem(ROUTE_AI_STUDIO, R.string.nav_ai_studio, Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_ai_studio"),
     TopNavItem(ROUTE_CATEGORIES, R.string.nav_categories, Icons.Filled.GridView, Icons.Outlined.GridView, "nav_categories"),
     TopNavItem(ROUTE_FAVORITES, R.string.nav_favorites, Icons.Filled.Star, Icons.Outlined.StarBorder, "nav_favorites"),
     TopNavItem(ROUTE_FILES, R.string.nav_files, Icons.Filled.Folder, Icons.Outlined.Folder, "nav_files")
@@ -77,23 +85,31 @@ private val TopDestinations = listOf(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // STEP 1: Configure Firebase App Check with launch intent before UI, ViewModels, or Firebase ops.
+        configureAppCheck(this, intent)
+
         enableEdgeToEdge()
         setContent {
             val vm: PdfStudioViewModel = viewModel()
+            val aiVm: GeminiAiViewModel = viewModel()
             val themeMode by vm.themeMode.collectAsStateWithLifecycle()
             PdfKrushnaTheme(themeMode = themeMode) {
-                PdfKrushnaAppShell(vm = vm)
+                PdfKrushnaAppShell(vm = vm, aiVm = aiVm)
             }
         }
     }
 }
 
 @Composable
-private fun PdfKrushnaAppShell(vm: PdfStudioViewModel) {
+private fun PdfKrushnaAppShell(
+    vm: PdfStudioViewModel,
+    aiVm: GeminiAiViewModel
+) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val showTopChrome = currentRoute in setOf(ROUTE_STUDIO, ROUTE_CATEGORIES, ROUTE_FAVORITES, ROUTE_FILES)
+    val showTopChrome = currentRoute in setOf(ROUTE_STUDIO, ROUTE_AI_STUDIO, ROUTE_CATEGORIES, ROUTE_FAVORITES, ROUTE_FILES)
 
     val searchQuery by vm.searchQuery.collectAsStateWithLifecycle()
     val selectedCategory by vm.selectedCategory.collectAsStateWithLifecycle()
@@ -103,6 +119,15 @@ private fun PdfKrushnaAppShell(vm: PdfStudioViewModel) {
     val workspaceFiles by vm.workspaceFiles.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val activeWorkspace by vm.activeWorkspace.collectAsStateWithLifecycle()
+
+    val aiMode by aiVm.mode.collectAsStateWithLifecycle()
+    val aiSelectedPdf by aiVm.selectedPdf.collectAsStateWithLifecycle()
+    val aiAnalysisState by aiVm.analysisState.collectAsStateWithLifecycle()
+    val aiChatMessages by aiVm.chatMessages.collectAsStateWithLifecycle()
+    val aiChatStreamState by aiVm.chatStreamState.collectAsStateWithLifecycle()
+    val aiWriterState by aiVm.writerState.collectAsStateWithLifecycle()
+    val aiTranslateState by aiVm.translateState.collectAsStateWithLifecycle()
+    val aiExportedPdf by aiVm.exportedPdf.collectAsStateWithLifecycle()
 
     fun navigateTop(route: String) {
         navController.navigate(route) {
@@ -196,6 +221,34 @@ private fun PdfKrushnaAppShell(vm: PdfStudioViewModel) {
                         )
                     }
 
+                    composable(ROUTE_AI_STUDIO) {
+                        GeminiAiStudioScreen(
+                            mode = aiMode,
+                            selectedPdf = aiSelectedPdf,
+                            analysisState = aiAnalysisState,
+                            chatMessages = aiChatMessages,
+                            chatStreamState = aiChatStreamState,
+                            writerState = aiWriterState,
+                            translateState = aiTranslateState,
+                            exportedPdf = aiExportedPdf,
+                            onSelectMode = aiVm::selectMode,
+                            onAttachPdfUri = aiVm::attachPdfUri,
+                            onAttachSamplePdf = aiVm::attachSamplePdf,
+                            onRunAnalysis = aiVm::runStructuredAnalysis,
+                            onSendChat = aiVm::sendChatMessage,
+                            onClearChat = aiVm::clearChat,
+                            onGenerateDraft = aiVm::generateDocumentDraft,
+                            onTranslatePdf = aiVm::translateAttachedPdf,
+                            onExportTextToPdf = { title, body ->
+                                aiVm.exportTextToPdf(title, body) {
+                                    vm.refreshWorkspaceFiles()
+                                }
+                            },
+                            onOpenTool = { openToolScreen(it.id) },
+                            onPreviewPdf = ::openPdfViewer
+                        )
+                    }
+
                     composable(ROUTE_CATEGORIES) {
                         CategoriesScreen(
                             onOpenCategory = { cat ->
@@ -227,7 +280,7 @@ private fun PdfKrushnaAppShell(vm: PdfStudioViewModel) {
                         arguments = listOf(navArgument("toolId") { type = NavType.StringType })
                     ) { entry ->
                         val toolId = entry.arguments?.getString("toolId").orEmpty()
-                        androidx.compose.runtime.LaunchedEffect(toolId) {
+                        LaunchedEffect(toolId) {
                             if (activeWorkspace?.tool?.id != toolId) {
                                 vm.openTool(toolId)
                             }

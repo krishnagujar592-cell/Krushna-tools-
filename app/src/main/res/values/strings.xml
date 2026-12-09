@@ -32,4 +32,8 @@
     <string name="result_ready_title">Document Ready</string>
     <string name="pdf_viewer_title">PDF Preview</string>
     <string name="saved_success_msg">Saved to selected location</string>
+    <string name="nav_ai_studio">Gemini AI</string>
+    <string name="ai_studio_badge">FIREBASE AI LOGIC • GEMINI</string>
+    <string name="ai_studio_title">Gemini PDF Intelligence</string>
+    <string name="ai_studio_subtitle">Analyze PDFs, chat with pages, translate into Marathi/Hindi/English, and draft print-ready PDFs.</string>
 </resources>
